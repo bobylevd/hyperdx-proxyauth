@@ -4,6 +4,7 @@ A patch for [HyperDX](https://github.com/hyperdxio/hyperdx) that trusts an email
 authenticating reverse proxy (Cloudflare Access, authentik) instead of HyperDX's own login.
 
 - `AUTH_PROXY_EMAIL_HEADERS` — comma-separated header names; the first non-empty one is the user's email.
+  The MCP endpoint (`/api/mcp`) takes the user from the same header.
 - `AUTH_PROXY_TEAM_NAME` — team (by name) the user is created in; unset → the single existing team.
 - `AUTH_PROXY_CLICKHOUSE_USER_SETTING` — ClickHouse custom setting (e.g. `hyperdx_user`) set to the user's email on
   every query made for a request: UI queries via `/clickhouse-proxy`, API routes, MCP, External API. Alerts and
