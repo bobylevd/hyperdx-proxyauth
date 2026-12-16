@@ -10,11 +10,11 @@ Subject: [PATCH] auth: trust upstream proxy email header
  packages/api/src/config.ts                    | 19 ++++++++
  packages/api/src/controllers/team.ts          |  4 ++
  packages/api/src/controllers/user.ts          | 23 ++++++++++
- packages/api/src/mcp/app.ts                   | 10 ++++-
+ packages/api/src/mcp/app.ts                   | 18 +++++++-
  .../api/src/mcp/tools/sources/listSources.ts  |  2 +-
  packages/api/src/middleware/auth.ts           | 45 ++++++++++++++++++-
  .../api/src/routers/api/clickhouseProxy.ts    | 10 ++++-
- 8 files changed, 138 insertions(+), 5 deletions(-)
+ 8 files changed, 146 insertions(+), 5 deletions(-)
 
 diff --git a/packages/api/src/clickhouse.ts b/packages/api/src/clickhouse.ts
 index f9bb0091..299badc3 100644
@@ -156,7 +156,7 @@ index e3e9e817..7c392e64 100644
    return User.find({ team, ...NOT_VIRTUAL }).sort({ createdAt: 1 });
  }
 diff --git a/packages/api/src/mcp/app.ts b/packages/api/src/mcp/app.ts
-index 99049afa..ebc0c578 100644
+index 99049afa..a435f93b 100644
 --- a/packages/api/src/mcp/app.ts
 +++ b/packages/api/src/mcp/app.ts
 @@ -2,6 +2,8 @@ import { localhostHostValidation } from '@modelcontextprotocol/sdk/server/middle
@@ -168,18 +168,26 @@ index 99049afa..ebc0c578 100644
  import { parseBody } from '@/middleware/bodyParser';
  import { orgKeyAuthChain } from '@/middleware/orgApiKeySurface';
  import { setBusinessContext } from '@/utils/instrumentation';
-@@ -41,7 +43,13 @@ const methodNotAllowed = (_req: express.Request, res: express.Response) => {
+@@ -41,7 +43,21 @@ const methodNotAllowed = (_req: express.Request, res: express.Response) => {
  app.get('/', mcpRateLimiter, methodNotAllowed);
  app.delete('/', mcpRateLimiter, methodNotAllowed);
  
 -const authorizePost = [mcpRateLimiter, ...orgKeyAuthChain('mcp'), ...parseBody];
-+// Behind an authenticating proxy the user comes from its email header.
-+const mcpAuth =
-+  config.AUTH_PROXY_EMAIL_HEADERS.length > 0
-+    ? [isUserAuthenticated]
-+    : orgKeyAuthChain('mcp');
++const accessKeyAuth = express.Router().use(...orgKeyAuthChain('mcp'));
 +
-+const authorizePost = [mcpRateLimiter, ...mcpAuth, ...parseBody];
++// A request with the proxy email header is that user. A request without it
++// authenticates with an access key.
++const mcpAuth: express.RequestHandler = (req, res, next) => {
++  const hasProxyEmail = config.AUTH_PROXY_EMAIL_HEADERS.some(header => {
++    const raw = req.headers[header];
++    return Boolean((Array.isArray(raw) ? raw[0] : raw)?.trim());
++  });
++  return hasProxyEmail
++    ? isUserAuthenticated(req, res, next)
++    : accessKeyAuth(req, res, next);
++};
++
++const authorizePost = [mcpRateLimiter, mcpAuth, ...parseBody];
  
  app.post('/', authorizePost, async (req, res) => {
    const transport = new StreamableHTTPServerTransport({
